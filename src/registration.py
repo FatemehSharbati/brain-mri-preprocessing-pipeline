@@ -10,6 +10,12 @@ def register_to_template(moving, fixed, transform_type="affine", shrink_factors=
     transform_type: "rigid" or "affine". Uses Mattes mutual information.
     Returns (resampled_moving, final_transform).
     """
+    # Any name other than "affine" used to silently fall through to the
+    # rigid branch — a typo like "affin" would run the wrong transform
+    # with no complaint. Fail loudly instead.
+    if transform_type not in ("rigid", "affine"):
+        raise ValueError(
+            f"transform_type must be 'rigid' or 'affine', got {transform_type!r}")
     moving_img = sitk.GetImageFromArray(np.asarray(moving, dtype=np.float32))
     fixed_img = sitk.GetImageFromArray(np.asarray(fixed, dtype=np.float32))
 

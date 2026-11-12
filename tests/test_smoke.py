@@ -5,6 +5,7 @@ import pytest
 from src.io import load_nifti, save_nifti
 from src.preprocess import zscore_normalize, resample_isotropic
 from src.qc import volume_stats, save_montage
+from src.registration import register_to_template
 
 
 def _phantom(shape=(48, 48, 32), seed=0):
@@ -65,6 +66,14 @@ def test_resample_invalid_spacing_raises():
         resample_isotropic(data, target_spacing=-1.0)
     with pytest.raises(ValueError, match="input_spacing"):
         resample_isotropic(data, input_spacing=(1.0, 0.0, 1.0))
+
+
+def test_register_invalid_transform_type_raises():
+    # An unknown transform name used to silently fall through to rigid —
+    # a typo like "affin" would run the wrong transform with no complaint.
+    data = _phantom()
+    with pytest.raises(ValueError, match="transform_type"):
+        register_to_template(data, data, transform_type="similarity")
 
 
 def test_qc(tmp_path):
