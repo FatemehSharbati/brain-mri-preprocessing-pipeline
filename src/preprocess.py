@@ -36,11 +36,24 @@ def zscore_normalize(data, mask=None):
 def resample_isotropic(data, input_spacing=(1.0, 1.0, 1.0), target_spacing=1.0,
                        interpolator=sitk.sitkLinear):
     """Resample a 3D array to isotropic spacing. Returns (array, new_spacing)."""
+    # A zero/negative spacing used to flow into SimpleITK and fail deep
+    # inside with a cryptic error — or silently produce a nonsense grid.
+    # This also guards the CLI: a NIfTI header with a zero zoom, or
+    # `--spacing 0`, now fails loudly up front.
+    input_spacing = tuple(float(s) for s in input_spacing)
+    if len(input_spacing) != 3 or not all(
+            np.isfinite(s) and s > 0 for s in input_spacing):
+        raise ValueError(
+            f"input_spacing must be three positive finite values, got {input_spacing}")
+    target_spacing = float(target_spacing)
+    if not np.isfinite(target_spacing) or target_spacing <= 0:
+        raise ValueError(
+            f"target_spacing must be a positive finite value, got {target_spacing}")
     img = sitk.GetImageFromArray(np.asarray(data, dtype=np.float32))
-    img.SetSpacing(tuple(float(s) for s in input_spacing))
+    img.SetSpacing(input_spacing)
     in_size = np.array(img.GetSize(), dtype=float)
     in_spacing = np.array(img.GetSpacing(), dtype=float)
-    out_spacing = np.full(3, float(target_spacing))
+    out_spacing = np.full(3, target_spacing)
     out_size = np.maximum(1, np.round(in_size * in_spacing / out_spacing)).astype(int)
     resampled = sitk.Resample(
         img,

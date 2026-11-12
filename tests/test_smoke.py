@@ -55,6 +55,18 @@ def test_resample_anisotropic_spacing():
     assert out.shape == (144, 96, 64), out.shape
 
 
+def test_resample_invalid_spacing_raises():
+    # A zero/negative spacing must fail loudly here, not deep inside
+    # SimpleITK with a cryptic error (or a silently nonsense grid).
+    data = _phantom()
+    with pytest.raises(ValueError, match="target_spacing"):
+        resample_isotropic(data, target_spacing=0)
+    with pytest.raises(ValueError, match="target_spacing"):
+        resample_isotropic(data, target_spacing=-1.0)
+    with pytest.raises(ValueError, match="input_spacing"):
+        resample_isotropic(data, input_spacing=(1.0, 0.0, 1.0))
+
+
 def test_qc(tmp_path):
     data = _phantom()
     stats = volume_stats(data)
