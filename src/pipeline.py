@@ -36,7 +36,11 @@ def main():
 
     # Use the true voxel spacing from the header — assuming 1mm would distort
     # scans with anisotropic voxels (e.g. 0.9 x 0.9 x 2.0 mm clinical T1w).
-    input_spacing = tuple(float(z) for z in header.get_zooms()[:3])
+    # get_zooms() is in nibabel (x, y, z) order, but resample_isotropic takes
+    # SimpleITK (x, y, z) order, which maps to numpy axes (2, 1, 0) — so the
+    # zooms must be reversed, or the x/z spacings get swapped on anisotropic
+    # scans (a 0.9 x 0.9 x 2.0 mm scan resampled as if it were 2.0 x 0.9 x 0.9).
+    input_spacing = tuple(float(z) for z in reversed(header.get_zooms()[:3]))
     print(f"resampling from {input_spacing}mm to {args.spacing}mm isotropic ...")
     data, _ = resample_isotropic(data, input_spacing=input_spacing,
                                  target_spacing=args.spacing)

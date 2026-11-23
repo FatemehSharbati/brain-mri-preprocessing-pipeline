@@ -56,6 +56,19 @@ def test_resample_anisotropic_spacing():
     assert out.shape == (144, 96, 64), out.shape
 
 
+def test_resample_nifti_zooms_must_be_reversed():
+    # A NIfTI volume with shape (10, 20, 30) and header zooms (zx, zy, zz)
+    # = (1, 2, 3) mm spans (10, 40, 90) mm. resample_isotropic takes spacing
+    # in SimpleITK (x, y, z) order, which maps to numpy axes (2, 1, 0) — so
+    # the pipeline must pass reversed(zooms) = (3, 2, 1); passing the zooms
+    # straight through swaps the x/z extents to (30, 40, 30).
+    data = _phantom(shape=(10, 20, 30))
+    out, spacing = resample_isotropic(data, input_spacing=(3.0, 2.0, 1.0),
+                                      target_spacing=1.0)
+    assert spacing == (1.0, 1.0, 1.0)
+    assert out.shape == (10, 40, 90), out.shape
+
+
 def test_resample_invalid_spacing_raises():
     # A zero/negative spacing must fail loudly here, not deep inside
     # SimpleITK with a cryptic error (or a silently nonsense grid).

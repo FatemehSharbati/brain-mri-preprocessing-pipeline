@@ -35,7 +35,12 @@ def zscore_normalize(data, mask=None):
 
 def resample_isotropic(data, input_spacing=(1.0, 1.0, 1.0), target_spacing=1.0,
                        interpolator=sitk.sitkLinear):
-    """Resample a 3D array to isotropic spacing. Returns (array, new_spacing)."""
+    """Resample a 3D array to isotropic spacing. Returns (array, new_spacing).
+
+    input_spacing is in (x, y, z) physical order — the SimpleITK order,
+    which maps to numpy axes (2, 1, 0). A nibabel header's zooms are also
+    (x, y, z) in array order, so pass reversed(zooms) to this function.
+    """
     # A zero/negative spacing used to flow into SimpleITK and fail deep
     # inside with a cryptic error — or silently produce a nonsense grid.
     # This also guards the CLI: a NIfTI header with a zero zoom, or
