@@ -2,6 +2,8 @@
 import argparse
 from pathlib import Path
 
+import numpy as np
+
 from .io import load_nifti, save_nifti
 from .preprocess import n4_bias_correction, zscore_normalize, resample_isotropic
 from .registration import register_to_template
@@ -34,21 +36,26 @@ def main():
         data, mu, sigma = zscore_normalize(data)
         print(f"  mean={mu:.3f} std={sigma:.3f}")
 
-    # Use the true voxel spacing from the header — assuming 1mm would distort
-    # scans with anisotropic voxels (e.g. 0.9 x 0.9 x 2.0 mm clinical T1w).
-    # get_zooms() is in nibabel (x, y, z) order, but resample_isotropic takes
-    # SimpleITK (x, y, z) order, which maps to numpy axes (2, 1, 0) — so the
-    # zooms must be reversed, or the x/z spacings get swapped on anisotropic
-    # scans (a 0.9 x 0.9 x 2.0 mm scan resampled as if it were 2.0 x 0.9 x 0.9).
-    input_spacing = tuple(float(z) for z in reversed(header.get_zooms()[:3]))
-    print(f"resampling from {input_spacing}mm to {args.spacing}mm isotropic ...")
+    # Zooms in nibabel (x, y, z) order. The resampler takes them reversed
+    # (see resample_isotropic), but the affine scaling below uses this order.
+    zooms = tuple(float(z) for z in header.get_zooms()[:3])
+    input_spacing = tuple(reversed(zooms))
+    print(f"resampling from {zooms}mm to {args.spacing}mm isotropic ...")
     data, _ = resample_isotropic(data, input_spacing=input_spacing,
                                  target_spacing=args.spacing)
+    # The resampled grid has args.spacing voxels, but `affine` still
+    # describes the input grid — saving with it would stamp the output
+    # header with the input zooms. Scale the affine columns so the saved
+    # file reports the new voxel sizes.
+    affine = affine @ np.diag([args.spacing / z for z in zooms] + [1.0])
 
     if args.template:
         print(f"registering to template {args.template} ({args.transform}) ...")
-        fixed, _, _ = load_nifti(args.template)
+        fixed, template_affine, _ = load_nifti(args.template)
         data, _ = register_to_template(data, fixed, transform_type=args.transform)
+        # Registration resamples onto the template grid, so the output
+        # lives in template space — keep the template's affine.
+        affine = template_affine
 
     out_nii = out_dir / "preprocessed.nii.gz"
     save_nifti(data, affine, out_nii)

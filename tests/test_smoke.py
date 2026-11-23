@@ -1,4 +1,9 @@
 """Smoke tests on synthetic data — no downloads needed."""
+import subprocess
+import sys
+from pathlib import Path
+
+import nibabel as nib
 import numpy as np
 import pytest
 
@@ -95,6 +100,28 @@ def test_qc(tmp_path):
     assert stats["snr_estimate"] > 0
     png = save_montage(data, tmp_path / "montage.png", n_slices=4)
     assert png.exists()
+
+
+def test_pipeline_cli_keeps_output_affine_in_step(tmp_path):
+    # End-to-end: an anisotropic phantom (zooms 1 x 2 x 3 mm) run through
+    # the CLI must come out 1mm isotropic — correct shape AND a header
+    # whose zooms actually say 1mm. The affine used to be passed through
+    # unchanged, so the output file claimed the input voxel sizes.
+    data = _phantom(shape=(10, 20, 30))
+    in_path = tmp_path / "sub-01_T1w.nii.gz"
+    nib.save(nib.Nifti1Image(data, np.diag([1.0, 2.0, 3.0, 1.0])), str(in_path))
+    out_dir = tmp_path / "out"
+    repo_root = Path(__file__).resolve().parents[1]
+    r = subprocess.run(
+        [sys.executable, "-m", "src.pipeline", "--input", str(in_path),
+         "--output-dir", str(out_dir), "--no-bias", "--spacing", "1.0"],
+        cwd=repo_root, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    out_img = nib.load(str(out_dir / "preprocessed.nii.gz"))
+    assert out_img.shape == (10, 40, 90), out_img.shape
+    assert np.allclose(out_img.header.get_zooms()[:3], (1.0, 1.0, 1.0)), \
+        out_img.header.get_zooms()[:3]
+    assert (out_dir / "qc_report.html").exists()
 
 
 def test_io_roundtrip(tmp_path):
