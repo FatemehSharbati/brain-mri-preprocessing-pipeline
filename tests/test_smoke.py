@@ -168,3 +168,17 @@ def test_io_roundtrip(tmp_path):
     back, affine, _ = load_nifti(p)
     assert back.shape == data.shape
     assert np.allclose(affine, np.eye(4))
+
+
+def test_io_rejects_non_3d_volumes(tmp_path):
+    # A 4D fMRI/DWI file (or a 2D slice) used to load silently and then
+    # fail deep inside SimpleITK with a cryptic error. This pipeline is
+    # 3D T1w only — the loader must say so up front.
+    vol4d = save_nifti(np.zeros((10, 10, 10, 5), dtype=np.float32),
+                       np.eye(4), tmp_path / "fmri.nii.gz")
+    with pytest.raises(ValueError, match="expected a 3D volume"):
+        load_nifti(vol4d)
+    vol2d = save_nifti(np.zeros((10, 10), dtype=np.float32),
+                       np.eye(4), tmp_path / "slice.nii.gz")
+    with pytest.raises(ValueError, match="expected a 3D volume"):
+        load_nifti(vol2d)

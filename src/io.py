@@ -12,6 +12,13 @@ def load_nifti(path):
     """
     img = nib.load(str(path))
     data = np.asanyarray(img.dataobj, dtype=np.float32)
+    if data.ndim != 3:
+        # A 4D fMRI/DWI file (or a 2D slice) used to load silently and
+        # then fail deep inside SimpleITK — or produce nonsense QC — with
+        # a cryptic error. This pipeline is 3D T1w only: fail loudly here.
+        raise ValueError(
+            f"expected a 3D volume, got {data.ndim}D array with shape "
+            f"{data.shape} from {path}")
     return data, np.asarray(img.affine, dtype=np.float64), img.header
 
 
