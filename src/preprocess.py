@@ -15,7 +15,14 @@ def n4_bias_correction(data, mask=None):
         mask_img = sitk.GetImageFromArray((np.asarray(mask) > 0).astype(np.uint8))
         mask_img.CopyInformation(img)
     corrector = sitk.N4BiasFieldCorrectionImageFilter()
-    corrected = corrector.Execute(img, mask_img)
+    if mask_img is None:
+        # SimpleITK has no Execute(image, None) overload: passing the
+        # mask through unconditionally crashed the no-mask call — the
+        # pipeline's default path — with a TypeError. Use the
+        # one-argument overload when there is no mask.
+        corrected = corrector.Execute(img)
+    else:
+        corrected = corrector.Execute(img, mask_img)
     return sitk.GetArrayFromImage(corrected).astype(np.float32)
 
 

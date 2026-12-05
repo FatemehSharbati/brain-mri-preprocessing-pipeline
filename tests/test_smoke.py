@@ -8,9 +8,47 @@ import numpy as np
 import pytest
 
 from src.io import load_nifti, save_nifti
-from src.preprocess import zscore_normalize, resample_isotropic
+from src.preprocess import n4_bias_correction, zscore_normalize, resample_isotropic
 from src.qc import volume_stats, save_montage
 from src.registration import register_to_template
+
+
+def test_n4_without_mask():
+    # The no-mask call used to crash: SimpleITK has no Execute(image, None)
+    # overload, so the pipeline's default path (bias correction on, no
+    # mask) died with a TypeError before doing any work.
+    data = _phantom()
+    out = n4_bias_correction(data)
+    assert out.shape == data.shape
+    assert out.dtype == np.float32
+    assert np.isfinite(out).all()
+    # N4 removes a smooth bias field, it does not rescale the volume.
+    assert abs(float(out.mean()) - float(data.mean())) < 0.2 * float(data.mean())
+
+
+def test_n4_with_mask():
+    data = _phantom()
+    mask = (data > 20).astype(np.uint8)
+    out = n4_bias_correction(data, mask=mask)
+    assert out.shape == data.shape
+    assert np.isfinite(out).all()
+
+
+def test_pipeline_cli_default_path_runs_bias_correction(tmp_path):
+    # End-to-end with the defaults (bias correction on): this is the
+    # README quickstart path, and it crashed before the N4 fix above.
+    data = _phantom(shape=(10, 20, 30))
+    in_path = tmp_path / "sub-01_T1w.nii.gz"
+    nib.save(nib.Nifti1Image(data, np.diag([1.0, 2.0, 3.0, 1.0])), str(in_path))
+    out_dir = tmp_path / "out"
+    repo_root = Path(__file__).resolve().parents[1]
+    r = subprocess.run(
+        [sys.executable, "-m", "src.pipeline", "--input", str(in_path),
+         "--output-dir", str(out_dir), "--spacing", "1.0"],
+        cwd=repo_root, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert (out_dir / "preprocessed.nii.gz").exists()
+    assert (out_dir / "qc_report.html").exists()
 
 
 def _phantom(shape=(48, 48, 32), seed=0):
