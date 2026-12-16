@@ -148,6 +148,20 @@ def test_register_invalid_transform_type_raises():
         register_to_template(data, data, transform_type="similarity")
 
 
+def test_register_two_level_pyramid():
+    # The smoothing sigmas were hardcoded to three levels, so any
+    # shrink_factors of another length crashed inside SimpleITK.
+    data = _phantom(shape=(24, 24, 24))
+    out, _ = register_to_template(data, data, shrink_factors=(2, 1),
+                                  iterations=5)
+    assert out.shape == data.shape
+    assert np.isfinite(out).all()
+    with pytest.raises(ValueError, match="shrink_factors"):
+        register_to_template(data, data, shrink_factors=())
+    with pytest.raises(ValueError, match="shrink_factors"):
+        register_to_template(data, data, shrink_factors=(2, 0))
+
+
 def test_qc(tmp_path):
     data = _phantom()
     stats = volume_stats(data)

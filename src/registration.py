@@ -16,6 +16,10 @@ def register_to_template(moving, fixed, transform_type="affine", shrink_factors=
     if transform_type not in ("rigid", "affine"):
         raise ValueError(
             f"transform_type must be 'rigid' or 'affine', got {transform_type!r}")
+    shrink_factors = tuple(int(s) for s in shrink_factors)
+    if not shrink_factors or any(s < 1 for s in shrink_factors):
+        raise ValueError(
+            f"shrink_factors must be positive integers, got {shrink_factors}")
     moving_img = sitk.GetImageFromArray(np.asarray(moving, dtype=np.float32))
     fixed_img = sitk.GetImageFromArray(np.asarray(fixed, dtype=np.float32))
 
@@ -36,7 +40,12 @@ def register_to_template(moving, fixed, transform_type="affine", shrink_factors=
     )
     reg.SetOptimizerScalesFromPhysicalShift()
     reg.SetShrinkFactorsPerLevel(list(shrink_factors))
-    reg.SetSmoothingSigmasPerLevel([2, 1, 0])
+    # One sigma per pyramid level, ending unsmoothed: the default three
+    # levels keep the original [2, 1, 0]. A hardcoded [2, 1, 0] made any
+    # other shrink_factors length crash inside SimpleITK ("number of per
+    # level parameters ... don't match").
+    reg.SetSmoothingSigmasPerLevel(
+        [float(len(shrink_factors) - 1 - i) for i in range(len(shrink_factors))])
     reg.SmoothingSigmasAreSpecifiedInPhysicalUnitsOn()
     reg.SetInitialTransform(initial, inPlace=False)
 
