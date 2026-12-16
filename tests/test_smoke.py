@@ -70,8 +70,24 @@ def test_normalize_empty_mask_raises():
     # An empty mask (e.g. an over-aggressive skull-strip) must fail loudly
     # instead of silently returning a NaN volume.
     data = _phantom()
-    with pytest.raises(ValueError, match="no voxels"):
+    with pytest.raises(ValueError, match="no finite voxels"):
         zscore_normalize(data, mask=np.zeros(data.shape, dtype=bool))
+
+
+def test_normalize_ignores_nonfinite_voxels():
+    # One NaN voxel used to poison the mean/std and turn the whole
+    # normalized volume NaN. Stats must come from the finite voxels;
+    # only the non-finite voxel itself stays NaN.
+    data = _phantom()
+    data[0, 0, 0] = np.nan
+    data[0, 0, 1] = np.inf
+    normed, mu, sigma = zscore_normalize(data)
+    assert np.isfinite(mu) and np.isfinite(sigma)
+    assert np.isnan(normed[0, 0, 0])
+    finite = np.isfinite(normed)
+    assert finite.sum() == data.size - 2
+    assert abs(normed[finite].mean()) < 1e-4, normed[finite].mean()
+    assert abs(normed[finite].std() - 1.0) < 1e-3, normed[finite].std()
 
 
 def test_volume_stats_empty_mask_raises():
