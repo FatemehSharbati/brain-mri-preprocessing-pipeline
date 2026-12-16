@@ -9,7 +9,7 @@ import pytest
 
 from src.io import load_nifti, save_nifti
 from src.preprocess import n4_bias_correction, zscore_normalize, resample_isotropic
-from src.qc import volume_stats, save_montage
+from src.qc import volume_stats, save_montage, write_html_report
 from src.registration import register_to_template
 
 
@@ -168,6 +168,19 @@ def test_qc(tmp_path):
     assert stats["snr_estimate"] > 0
     png = save_montage(data, tmp_path / "montage.png", n_slices=4)
     assert png.exists()
+
+
+def test_html_report_escapes_title_and_stats(tmp_path):
+    # The report title carries the input filename, so markup characters
+    # in it must not break (or inject into) the generated page.
+    out = write_html_report({"a<b": "x&y"}, "montage.png",
+                            tmp_path / "report.html",
+                            title="QC — sub<01>.nii.gz")
+    page = out.read_text(encoding="utf-8")
+    assert "sub&lt;01&gt;.nii.gz" in page
+    assert "<01>" not in page
+    assert "a&lt;b" in page
+    assert "x&amp;y" in page
 
 
 def test_pipeline_cli_keeps_output_affine_in_step(tmp_path):

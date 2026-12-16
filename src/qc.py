@@ -1,4 +1,5 @@
 """QC report: slice montage + basic stats -> PNG and self-contained HTML."""
+import html
 from pathlib import Path
 
 import matplotlib
@@ -54,18 +55,25 @@ def save_montage(data, out_png, n_slices=9, cmap="gray"):
 def write_html_report(stats, montage_png, out_html, title="QC Report"):
     """Write a tiny self-contained HTML report (PNG referenced relatively)."""
     out_html = Path(out_html)
+    # The title carries the input filename (see pipeline.py), so escape
+    # everything interpolated: a name with <, > or & used to break the
+    # markup — or inject tags — in the report.
+    safe_title = html.escape(str(title))
     rows = "\n".join(
-        f"<tr><td><b>{k}</b></td><td>{v}</td></tr>" for k, v in stats.items()
+        f"<tr><td><b>{html.escape(str(k))}</b></td>"
+        f"<td>{html.escape(str(v))}</td></tr>"
+        for k, v in stats.items()
     )
-    html = f"""<!DOCTYPE html>
-<html><head><meta charset="utf-8"><title>{title}</title>
+    montage_name = html.escape(Path(montage_png).name, quote=True)
+    page = f"""<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>{safe_title}</title>
 <style>body{{font-family:sans-serif;max-width:900px;margin:2em auto;padding:0 1em}}
 table{{border-collapse:collapse}}td{{border:1px solid #ccc;padding:6px 12px}}
 img{{max-width:100%}}</style></head>
-<body><h1>{title}</h1>
+<body><h1>{safe_title}</h1>
 <h2>Volume statistics</h2><table>{rows}</table>
-<h2>Axial montage</h2><img src="{Path(montage_png).name}" alt="slice montage">
+<h2>Axial montage</h2><img src="{montage_name}" alt="slice montage">
 </body></html>"""
     out_html.parent.mkdir(parents=True, exist_ok=True)
-    out_html.write_text(html, encoding="utf-8")
+    out_html.write_text(page, encoding="utf-8")
     return out_html
