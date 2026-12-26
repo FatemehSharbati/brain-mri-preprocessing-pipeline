@@ -20,6 +20,18 @@ def register_to_template(moving, fixed, transform_type="affine", shrink_factors=
     if not shrink_factors or any(s < 1 for s in shrink_factors):
         raise ValueError(
             f"shrink_factors must be positive integers, got {shrink_factors}")
+    # iterations=0 used to be accepted silently: the optimizer never ran
+    # and the "registered" output was just the centered initial alignment.
+    # A negative value crashed inside SimpleITK with an OverflowError.
+    try:
+        iterations_int = int(iterations)
+    except (TypeError, ValueError):
+        iterations_int = None
+    if isinstance(iterations, bool) or iterations_int is None \
+            or iterations_int != iterations or iterations_int < 1:
+        raise ValueError(
+            f"iterations must be a positive integer, got {iterations!r}")
+    iterations = iterations_int
     moving_img = sitk.GetImageFromArray(np.asarray(moving, dtype=np.float32))
     fixed_img = sitk.GetImageFromArray(np.asarray(fixed, dtype=np.float32))
 

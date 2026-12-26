@@ -162,6 +162,16 @@ def test_register_two_level_pyramid():
         register_to_template(data, data, shrink_factors=(2, 0))
 
 
+def test_register_invalid_iterations_raises():
+    # iterations=0 used to be accepted silently — the optimizer never ran
+    # and the output was just the centered initial alignment dressed up
+    # as a registration. Negative values crashed inside SimpleITK.
+    data = _phantom(shape=(16, 16, 16))
+    for bad in (0, -5, 2.5):
+        with pytest.raises(ValueError, match="iterations"):
+            register_to_template(data, data, iterations=bad)
+
+
 def test_qc(tmp_path):
     data = _phantom()
     stats = volume_stats(data)
