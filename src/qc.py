@@ -37,7 +37,14 @@ def save_montage(data, out_png, n_slices=9, cmap="gray"):
     rows = int(np.ceil(n_slices / cols))
     fig, axes = plt.subplots(rows, cols, figsize=(3 * cols, 3 * rows))
     axes = np.atleast_1d(axes).ravel()
-    vmin, vmax = np.percentile(data, [1, 99])
+    # One NaN/inf voxel used to poison np.percentile, giving vmin=vmax=NaN
+    # and a blank montage even though the rest of the volume is fine (the
+    # z-score step deliberately keeps non-finite voxels non-finite). Set
+    # the contrast window from the finite voxels only.
+    finite = data[np.isfinite(data)]
+    if finite.size == 0:
+        raise ValueError("no finite voxels — cannot build a montage")
+    vmin, vmax = np.percentile(finite, [1, 99])
     for ax, z in zip(axes, idx):
         ax.imshow(np.rot90(data[:, :, z]), cmap=cmap, vmin=vmin, vmax=vmax)
         ax.set_title(f"z={z}", fontsize=8)

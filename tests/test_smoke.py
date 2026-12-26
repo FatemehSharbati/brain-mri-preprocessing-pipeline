@@ -170,6 +170,24 @@ def test_qc(tmp_path):
     assert png.exists()
 
 
+def test_montage_contrast_ignores_nonfinite_voxels(tmp_path):
+    # One NaN voxel used to poison the percentile contrast window
+    # (vmin=vmax=NaN), so the montage came out blank even though the
+    # rest of the volume is fine.
+    import matplotlib.image as mpimg
+
+    data = _phantom()
+    data[0, 0, 0] = np.nan
+    data[0, 0, 1] = np.inf
+    png = save_montage(data, tmp_path / "montage.png", n_slices=4)
+    img = mpimg.imread(png)
+    # A blank (NaN-window) montage is near-uniform; a real one varies.
+    assert img.std() > 0.1, img.std()
+    with pytest.raises(ValueError, match="no finite voxels"):
+        save_montage(np.full((8, 8, 8), np.nan, dtype=np.float32),
+                     tmp_path / "empty.png")
+
+
 def test_html_report_escapes_title_and_stats(tmp_path):
     # The report title carries the input filename, so markup characters
     # in it must not break (or inject into) the generated page.
